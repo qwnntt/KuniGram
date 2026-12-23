@@ -1,0 +1,196 @@
+name: Build KuniGram APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: 'Build variant (standalone = release optimized, debug = faster)'
+        required: true
+        default: 'standalone'
+        type: choice
+        options:
+          - standalone
+          - debug
+      publish_release:
+        description: 'Publish APK to GitHub Releases'
+        required: true
+        default: true
+        type: boolean
+      release_tag:
+        description: 'Release tag (used if publish_release is true)'
+        required: false
+        default: 'K1'
+        type: string
+  push:
+    tags:
+      - 'K*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Free disk space
+        run: |
+          echo "Disk before cleanup:"
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/graalvm /usr/local/.ghcup /usr/local/share/chromium /opt/hostedtoolcache/CodeQL
+          echo "Disk after cleanup:"
+          df -h /
+
+      - name: Checkout repository with submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK & NDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install required Android SDK components
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager \
+            "build-tools;36.0.0" \
+            "platforms;android-36" \
+            "platform-tools" \
+            "ndk;27.2.12479018" \
+            "cmake;3.22.1"
+          echo "ANDROID_NDK_HOME=${ANDROID_HOME}/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          echo "sdk.dir=${ANDROID_HOME}" > local.properties
+
+      - name: Configure Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-home-cache-cleanup: true
+
+      - name: Patch optional Telegram API credentials
+        env:
+          TG_APP_ID: ${{ secrets.TG_APP_ID }}
+          TG_APP_HASH: ${{ secrets.TG_APP_HASH }}
+        run: |
+          if [ -n "$TG_APP_ID" ] && [ -n "$TG_APP_HASH" ]; then
+            echo "Patching BuildVars.java with repository secrets..."
+            python3 - <<'PY'
+          import os, re
+          path = 'TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java'
+          with open(path, 'r', encoding='utf-8') as f:
+              s = f.read()
+          app_id = os.environ['TG_APP_ID'].strip()
+          app_hash = os.environ['TG_APP_HASH'].strip()
+          s = re.sub(r'public static int APP_ID = \d+;', f'public static int APP_ID = {app_id};', s)
+          s = re.sub(r'public static String APP_HASH = "[^"]*";', f'public static String APP_HASH = "{app_hash}";', s)
+          with open(path, 'w', encoding='utf-8') as f:
+              f.write(s)
+          PY
+          else
+            echo "TG_APP_ID / TG_APP_HASH secrets not set; using default placeholder values."
+          fi
+
+      - name: Prepare signing keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          mkdir -p TMessagesProj/config "$HOME/.gradle"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "Using persistent keystore from GitHub Secrets..."
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > TMessagesProj/config/release.keystore
+            test -s TMessagesProj/config/release.keystore
+            STORE_PASS="${RELEASE_STORE_PASSWORD:-android}"
+            KEY_ALIAS="${RELEASE_KEY_ALIAS:-androidkey}"
+            KEY_PASS="${RELEASE_KEY_PASSWORD:-android}"
+          else
+            echo "No KEYSTORE_BASE64 secret found; generating ephemeral signing keystore..."
+            keytool -genkeypair -v \
+              -keystore TMessagesProj/config/release.keystore \
+              -alias androidkey \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass android \
+              -keypass android \
+              -dname "CN=KuniGram, OU=Dev, O=KuniGram, L=Unknown, S=Unknown, C=XX"
+            STORE_PASS="android"
+            KEY_ALIAS="androidkey"
+            KEY_PASS="android"
+          fi
+          {
+            printf 'RELEASE_STORE_PASSWORD=%s\n' "$STORE_PASS"
+            printf 'RELEASE_KEY_ALIAS=%s\n' "$KEY_ALIAS"
+            printf 'RELEASE_KEY_PASSWORD=%s\n' "$KEY_PASS"
+          } >> "$HOME/.gradle/gradle.properties"
+          chmod 600 "$HOME/.gradle/gradle.properties"
+
+      - name: Adjust Gradle heap to runner RAM
+        run: |
+          MEM_KB=$(awk '/MemTotal/ {print $2}' /proc/meminfo)
+          MEM_GB=$((MEM_KB / 1024 / 1024))
+          echo "Runner RAM: ~${MEM_GB} GB"
+          if [ "$MEM_GB" -le 8 ]; then
+            HEAP="4g"
+          else
+            HEAP="8g"
+          fi
+          echo "GRADLE_HEAP=${HEAP}" >> "$GITHUB_ENV"
+
+      - name: Build KuniGram APK
+        run: |
+          chmod +x gradlew
+          VARIANT="${{ inputs.build_type || 'standalone' }}"
+          if [ "$VARIANT" = "debug" ]; then
+            TASK=":TMessagesProj_AppStandalone:assembleAfatDebug"
+          else
+            TASK=":TMessagesProj_AppStandalone:assembleAfatStandalone"
+          fi
+          echo "Running Gradle task: $TASK (heap -Xmx${GRADLE_HEAP})"
+          ./gradlew "$TASK" \
+            -POWPENGRAM_BUILD=0 \
+            -Dorg.gradle.jvmargs="-Xmx${GRADLE_HEAP} -XX:MaxMetaspaceSize=1g" \
+            --stacktrace --no-daemon
+
+      - name: Remove signing material
+        if: always()
+        run: |
+          rm -f TMessagesProj/config/release.keystore
+          rm -f "$HOME/.gradle/gradle.properties"
+
+      - name: Collect APK
+        run: |
+          mkdir -p dist
+          if [ -f "TMessagesProj_AppStandalone/build/outputs/apk/afat/standalone/app.apk" ]; then
+            APK="TMessagesProj_AppStandalone/build/outputs/apk/afat/standalone/app.apk"
+          else
+            APK=$(find TMessagesProj_AppStandalone/build/outputs/apk -name "*.apk" | head -n 1)
+          fi
+          test -n "$APK"
+          echo "Found APK: $APK"
+          ls -lh "$APK"
+          cp "$APK" dist/KuniGram-universal.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: KuniGram-APK
+          path: dist/KuniGram-universal.apk
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: ${{ inputs.publish_release == true || startsWith(github.ref, 'refs/tags/') }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.release_tag || github.ref_name }}
+          name: "KuniGram ${{ inputs.release_tag || github.ref_name }}"
+          body: "Automated Android build of KuniGram (org.kuni.gram) based on OwpenGram."
+          files: dist/KuniGram-universal.apk
