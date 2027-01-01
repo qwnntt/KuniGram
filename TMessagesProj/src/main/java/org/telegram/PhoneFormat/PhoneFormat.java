@@ -193,6 +193,13 @@ public class PhoneFormat {
                 return anonymous;
             }
         }
+        if (orig != null && orig.startsWith("+69")) {
+            // KuniGram +69 XXXXX virtual numbers (distinct from +690/+691/+692).
+            String kunigram = org.telegram.owpengram.KuniGramConfig.format(strip(orig));
+            if (kunigram != null) {
+                return kunigram;
+            }
+        }
         if (!initialzed) {
             return orig;
         }

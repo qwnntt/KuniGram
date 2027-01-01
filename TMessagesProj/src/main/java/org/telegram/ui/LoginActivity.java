@@ -150,6 +150,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.owpengram.AnonymousNumbers;
 import org.telegram.owpengram.EmailSignupPhone;
+import org.telegram.owpengram.KuniGramConfig;
 import org.telegram.owpengram.OwpengramServers;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.RequestDelegate;
@@ -2818,6 +2819,20 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 });
             }
 
+            if (activityMode == MODE_LOGIN && !OwpengramServers.accountUsesTelegram(currentAccount)) {
+                TextView getNumberButton = new TextView(context);
+                getNumberButton.setText(getString(R.string.KuniGramGetNumberInBot));
+                getNumberButton.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4));
+                getNumberButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+                getNumberButton.setTypeface(AndroidUtilities.bold());
+                getNumberButton.setGravity(Gravity.CENTER);
+                getNumberButton.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(10), AndroidUtilities.dp(16), AndroidUtilities.dp(10));
+                getNumberButton.setBackground(Theme.createRadSelectorDrawable(Theme.getColor(Theme.key_listSelector), AndroidUtilities.dp(8), AndroidUtilities.dp(8)));
+                getNumberButton.setOnClickListener(v -> KuniGramConfig.openBot(getContext(), KuniGramConfig.START_REGISTER));
+                addView(getNumberButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 16, 4, 16, 4));
+                bottomMargin = Math.max(0, bottomMargin - 36);
+            }
+
             if (bottomMargin > 0 && !AndroidUtilities.isSmallScreen()) {
                 Space bottomSpacer = new Space(context);
                 bottomSpacer.setMinimumHeight(AndroidUtilities.dp(bottomMargin));
@@ -2860,6 +2875,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 FileLog.e(e);
             }
 
+            ensureKuniGramCountry();
             Collections.sort(countriesArray, Comparator.comparing(o -> o.name));
 
             String country = null;
@@ -2903,6 +2919,24 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             loadCountries();
         }
 
+        private void ensureKuniGramCountry() {
+            if (OwpengramServers.accountUsesTelegram(currentAccount)) {
+                return;
+            }
+            if (codesMap.containsKey(KuniGramConfig.PHONE_COUNTRY_CODE)) {
+                return;
+            }
+            CountrySelectActivity.Country kuni = new CountrySelectActivity.Country();
+            kuni.name = kuni.defaultName = KuniGramConfig.DEFAULT_NAME;
+            kuni.code = KuniGramConfig.PHONE_COUNTRY_CODE;
+            kuni.shortname = KuniGramConfig.PHONE_ISO2;
+            countriesArray.add(0, kuni);
+            List<CountrySelectActivity.Country> list = new ArrayList<>();
+            list.add(kuni);
+            codesMap.put(KuniGramConfig.PHONE_COUNTRY_CODE, list);
+            phoneFormatMap.put(KuniGramConfig.PHONE_COUNTRY_CODE, Collections.singletonList(KuniGramConfig.PHONE_PATTERN));
+        }
+
         private void loadCountries() {
             TLRPC.TL_help_getCountriesList req = new TLRPC.TL_help_getCountriesList();
             req.lang_code = LocaleController.getInstance().getCurrentLocaleInfo() != null ? LocaleController.getInstance().getCurrentLocaleInfo().getLangCode() : Locale.getDefault().getCountry();
@@ -2920,7 +2954,6 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                         countriesArray.clear();
                         codesMap.clear();
                         phoneFormatMap.clear();
-
                         for (int i = 0; i < help_countriesList.countries.size(); i++) {
                             TLRPC.TL_help_country c = help_countriesList.countries.get(i);
                             for (int k = 0; k < c.country_codes.size(); k++) {
@@ -2937,6 +2970,8 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                                     if (AnonymousNumbers.isCountry(c.iso2)) {
                                         // OwpenGram +0: always the server's default_name, never a localized lookup.
                                         countryWithCode.name = countryWithCode.defaultName = AnonymousNumbers.name(c.default_name);
+                                    } else if (KuniGramConfig.isCountry(c.iso2)) {
+                                        countryWithCode.name = countryWithCode.defaultName = KuniGramConfig.name(c.default_name);
                                     }
 
                                     countriesArray.add(countryWithCode);
@@ -2951,6 +2986,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                                 }
                             }
                         }
+                        ensureKuniGramCountry();
 
                         if (activityMode == MODE_CHANGE_PHONE_NUMBER) {
                             String number = PhoneFormat.stripExceptNumbers(UserConfig.getInstance(currentAccount).getClientPhone());
@@ -3241,7 +3277,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                             boolean allowCancelCall = getParentActivity().checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED;
                             boolean allowReadCallLog = Build.VERSION.SDK_INT < Build.VERSION_CODES.P || getParentActivity().checkSelfPermission(Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED;
                             boolean allowReadPhoneNumbers = Build.VERSION.SDK_INT < Build.VERSION_CODES.O || getParentActivity().checkSelfPermission(Manifest.permission.READ_PHONE_NUMBERS) == PackageManager.PERMISSION_GRANTED;;
-                            if (codeField != null && "888".equals(codeField.getText())) {
+                            if (codeField != null && ("888".equals(codeField.getText()) || KuniGramConfig.PHONE_COUNTRY_CODE.equals(codeField.getText()))) {
                                 allowCall = true;
                                 allowCancelCall = true;
                                 allowReadCallLog = true;

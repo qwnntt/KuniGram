@@ -35,13 +35,13 @@ import java.util.regex.Pattern;
  */
 public final class OwpengramUpdater {
 
-    private static final String LATEST_RELEASE_URL = "https://api.github.com/repos/owpengram/owpengram-android-client/releases/latest";
+    private static final String LATEST_RELEASE_URL = "https://api.github.com/repos/qwnntt/KuniGram/releases/latest";
     private static final long CHECK_INTERVAL_MS = 12L * 60 * 60 * 1000;
     private static final long PROMPT_INTERVAL_MS = 24L * 60 * 60 * 1000;
     private static final int MAX_RESPONSE_BYTES = 512 * 1024;
     private static final int MAX_NOTES_CHARS = 4000;
-    // O10, and minor releases O10.1, O10.2, ...
-    private static final Pattern TAG = Pattern.compile("^[Oo](\\d+)(?:\\.(\\d{1,3}))?$");
+    // K2, and minor releases K2.1, K2.2, ... (also accepts legacy O* tags)
+    private static final Pattern TAG = Pattern.compile("^[KkOo](\\d+)(?:\\.(\\d{1,3}))?$");
 
     private static final String PREFS = "owpengram_updater";
     private static final String KEY_LAST_CHECK = "last_check";
@@ -123,7 +123,7 @@ public final class OwpengramUpdater {
             connection.setConnectTimeout(10_000);
             connection.setReadTimeout(15_000);
             connection.setRequestProperty("Accept", "application/vnd.github+json");
-            connection.setRequestProperty("User-Agent", "OwpenGram-Android/" + BuildVars.owpengramBuildLabel(BuildVars.OWPENGRAM_BUILD));
+            connection.setRequestProperty("User-Agent", "KuniGram-Android/" + BuildVars.owpengramBuildLabel(BuildVars.OWPENGRAM_BUILD));
             if (connection.getResponseCode() != HttpURLConnection.HTTP_OK) {
                 throw new IllegalStateException("GitHub answered " + connection.getResponseCode());
             }
@@ -186,8 +186,8 @@ public final class OwpengramUpdater {
 
         final TLRPC.TL_help_appUpdate update = new TLRPC.TL_help_appUpdate();
         update.id = build;
-        // shown as "Version O8" in the dialog: built from the release number, not copied from the tag text
-        update.version = "O" + BuildVars.owpengramBuildLabel(build);
+        // shown as "Version K2" in the dialog
+        update.version = "K" + BuildVars.owpengramBuildLabel(build);
         update.text = notes(release.optString("body", ""));
         update.url = url;
         update.flags |= 4; // url

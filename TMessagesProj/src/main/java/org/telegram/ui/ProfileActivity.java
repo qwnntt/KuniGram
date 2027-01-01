@@ -14379,7 +14379,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                             phoneNumber = null;
                         }
                         isFragmentPhoneNumber = phoneNumber != null && phoneNumber.matches("888\\d{8}");
-                        isAnonymousPhoneNumber = !isFragmentPhoneNumber && AnonymousNumbers.isPhone(phoneNumber);
+                        isAnonymousPhoneNumber = !isFragmentPhoneNumber && (AnonymousNumbers.isPhone(phoneNumber) || org.telegram.owpengram.KuniGramConfig.isPhone(phoneNumber));
                         detailCell.setTextAndValue(text, LocaleController.getString(isFragmentPhoneNumber ? R.string.AnonymousNumber : R.string.PhoneMobile), false);
                     } else if (position == noteRow) {
                         final TLRPC.UserFull userInfo = getMessagesController().getUserFull(userId);

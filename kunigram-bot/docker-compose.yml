@@ -1,0 +1,11 @@
+services:
+  kunigram-bot:
+    build: .
+    container_name: kunigram-bot
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - ./data:/app/data
+    ports:
+      - "127.0.0.1:8081:8081"

@@ -1182,6 +1182,8 @@ public class PremiumPreviewFragment extends BaseFragment implements Notification
                         launchActivity.onNewIntent(new Intent(Intent.ACTION_VIEW, Uri.parse("https://" + linkHost + "/" + messagesController.config.premiumBotUsername.get() + "?start=" + source)), (Browser.Progress) null);
                     } else if (!TextUtils.isEmpty(messagesController.config.premiumInvoiceSlug.get())) {
                         launchActivity.onNewIntent(new Intent(Intent.ACTION_VIEW, Uri.parse("https://" + linkHost + "/$" + messagesController.config.premiumInvoiceSlug.get())), (Browser.Progress) null);
+                    } else if (!org.telegram.owpengram.OwpengramServers.accountUsesTelegram(account)) {
+                        org.telegram.owpengram.KuniGramConfig.openBot(activity, org.telegram.owpengram.KuniGramConfig.START_PREMIUM);
                     }
                 } else {
                     final String botUrl = org.telegram.owpengram.OwpengramServers.accountLinkUrl(account, selectedTier.subscriptionOption.bot_url);

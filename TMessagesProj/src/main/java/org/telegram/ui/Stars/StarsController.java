@@ -797,6 +797,10 @@ public class StarsController {
         }
 
         if (!MessagesController.getInstance(currentAccount).starsPurchaseAvailable()) {
+            if (!org.telegram.owpengram.OwpengramServers.accountUsesTelegram(currentAccount)) {
+                org.telegram.owpengram.KuniGramConfig.openBot(activity, org.telegram.owpengram.KuniGramConfig.START_STARS);
+                return;
+            }
             BaseFragment lastFragment = LaunchActivity.getLastFragment();
             if (lastFragment != null && lastFragment.getContext() != null) {
                 showNoSupportDialog(lastFragment.getContext(), lastFragment.getResourceProvider());
@@ -828,6 +832,13 @@ public class StarsController {
 
             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                 if (error != null) {
+                    if (!org.telegram.owpengram.OwpengramServers.accountUsesTelegram(currentAccount)) {
+                        org.telegram.owpengram.KuniGramConfig.openBot(activity, org.telegram.owpengram.KuniGramConfig.START_STARS);
+                        if (whenDone != null) {
+                            whenDone.run(false, null);
+                        }
+                        return;
+                    }
                     if (whenDone != null) {
                         whenDone.run(false, error.text);
                     }
