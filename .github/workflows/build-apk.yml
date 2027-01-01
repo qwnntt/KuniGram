@@ -19,8 +19,16 @@ on:
       release_tag:
         description: 'Release tag (used if publish_release is true)'
         required: false
-        default: 'K1'
+        default: 'K2'
         type: string
+      abi:
+        description: 'Target ABI (arm64-v8a = ~3-4x faster build, universal = all 4 ABIs)'
+        required: false
+        default: 'arm64-v8a'
+        type: choice
+        options:
+          - arm64-v8a
+          - universal
   push:
     tags:
       - 'K*'
@@ -112,6 +120,10 @@ jobs:
             KEY_ALIAS="${RELEASE_KEY_ALIAS:-androidkey}"
             KEY_PASS="${RELEASE_KEY_PASSWORD:-android}"
           else
+            if [ "${{ inputs.publish_release }}" = "true" ] || [[ "${{ github.ref }}" == refs/tags/* ]]; then
+              echo "::error::KEYSTORE_BASE64 secret is required for release builds so updates install over K1."
+              exit 1
+            fi
             echo "No KEYSTORE_BASE64 secret found; generating ephemeral signing keystore..."
             keytool -genkeypair -v \
               -keystore TMessagesProj/config/release.keystore \
@@ -145,6 +157,23 @@ jobs:
           fi
           echo "GRADLE_HEAP=${HEAP}" >> "$GITHUB_ENV"
 
+      - name: Configure target ABI
+        run: |
+          TARGET_ABI="${{ inputs.abi || 'arm64-v8a' }}"
+          echo "Target ABI: $TARGET_ABI"
+          if [ "$TARGET_ABI" = "arm64-v8a" ]; then
+            python3 - <<'PY'
+          path = 'TMessagesProj_AppStandalone/build.gradle'
+          with open(path, 'r', encoding='utf-8') as f:
+              s = f.read()
+          old = 'abiFilters "armeabi-v7a", "arm64-v8a", "x86", "x86_64"'
+          new = 'abiFilters "arm64-v8a"'
+          assert old in s, 'abiFilters line not found'
+          with open(path, 'w', encoding='utf-8') as f:
+              f.write(s.replace(old, new, 1))
+          PY
+          fi
+
       - name: Build KuniGram APK
         run: |
           chmod +x gradlew
@@ -154,9 +183,12 @@ jobs:
           else
             TASK=":TMessagesProj_AppStandalone:assembleAfatStandalone"
           fi
-          echo "Running Gradle task: $TASK (heap -Xmx${GRADLE_HEAP})"
+          TAG="${{ inputs.release_tag || github.ref_name }}"
+          BUILD_NUM=$(printf '%s' "$TAG" | sed -nE 's/^[KkOo]([0-9]+(\.[0-9]+)?)$/\1/p')
+          BUILD_NUM="${BUILD_NUM:-0}"
+          echo "Running Gradle task: $TASK (heap -Xmx${GRADLE_HEAP}, OWPENGRAM_BUILD=${BUILD_NUM})"
           ./gradlew "$TASK" \
-            -POWPENGRAM_BUILD=0 \
+            -POWPENGRAM_BUILD="$BUILD_NUM" \
             -Dorg.gradle.jvmargs="-Xmx${GRADLE_HEAP} -XX:MaxMetaspaceSize=1g" \
             --stacktrace --no-daemon
 

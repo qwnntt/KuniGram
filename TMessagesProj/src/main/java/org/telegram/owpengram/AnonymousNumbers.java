@@ -93,7 +93,7 @@ public final class AnonymousNumbers {
      * otherwise flag unchanged.
      */
     public static CharSequence flagText(String iso2, CharSequence flag, Paint.FontMetricsInt fontMetrics) {
-        if (!isCountry(iso2)) {
+        if (!isCountry(iso2) && !KuniGramConfig.isCountry(iso2)) {
             return flag;
         }
         Drawable drawable = flagDrawable();

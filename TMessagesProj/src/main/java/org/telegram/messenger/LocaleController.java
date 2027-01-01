@@ -797,6 +797,8 @@ public class LocaleController {
             // OwpenGram +0: callers that can draw images show our flag via
             // AnonymousNumbers.flagText; elsewhere a white flag, not "X O".
             return AnonymousNumbers.FALLBACK_FLAG;
+        } else if (org.telegram.owpengram.KuniGramConfig.isCountry(countryCode)) {
+            return org.telegram.owpengram.KuniGramConfig.FALLBACK_FLAG;
         }
 
         int base = 0x1F1A5;
@@ -4714,6 +4716,9 @@ public class LocaleController {
         }
         if (AnonymousNumbers.isCountry(code)) {
             return AnonymousNumbers.DEFAULT_NAME;
+        }
+        if (org.telegram.owpengram.KuniGramConfig.isCountry(code)) {
+            return org.telegram.owpengram.KuniGramConfig.DEFAULT_NAME;
         }
         try {
             return new Locale("", code).getDisplayCountry(LocaleController.getInstance().getCurrentLocale());
